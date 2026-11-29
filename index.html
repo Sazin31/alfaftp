@@ -90,6 +90,7 @@
         <option value="vidrock">VidRock</option>
         <option value="vegamovies">VegaMovies</option>
         <option value="castle">Castle</option>
+        <option value="vidsrc">VidSrc (Embed)</option>
       </select>
       <button class="btn-pill" data-type="movie">Movies</button>
       <button class="btn-pill" data-type="series">Series</button>
@@ -112,6 +113,7 @@
         <button class="close-btn" onclick="closePlayer()">✕ Close</button>
       </div>
       <video id="videoPlayer" controls playsinline referrerpolicy="no-referrer"></video>
+      <iframe id="embedPlayer" allowfullscreen referrerpolicy="no-referrer" style="display:none;width:100%;height:70vh;border:0;border-radius:8px;background:#000;"></iframe>
       <div id="modalPlaybackError" style="display:none;margin-top:8px;padding:8px 12px;border-radius:6px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:0.85rem;"></div>
       <div class="modal-hint">
         <span>If embedded playback is blocked, open directly in a new tab or copy into VLC / MPC-HC.</span>
@@ -226,6 +228,12 @@
       video.pause();
       video.removeAttribute("src");
       video.load();
+      video.style.display = "block";
+      const embed = document.getElementById("embedPlayer");
+      if (embed) {
+        embed.src = "about:blank";
+        embed.style.display = "none";
+      }
       modal.classList.remove("open");
     }
 
@@ -451,6 +459,7 @@
       vidrock: "VidRock",
       vegamovies: "VegaMovies",
       castle: "Castle",
+      vidsrc: "VidSrc",
     };
 
     let activeHls = null;
@@ -631,6 +640,30 @@
       const season = seInput ? seInput.value : "";
       const episode = epInput ? epInput.value : "";
 
+      if (source === "vidsrc") {
+        const embedUrl = type === "tv"
+          ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season || 1}-${episode || 1}`
+          : `https://vidsrc.xyz/embed/movie/${tmdbId}`;
+        const modal = document.getElementById("playerModal");
+        const video = document.getElementById("videoPlayer");
+        const embed = document.getElementById("embedPlayer");
+        const errBanner = document.getElementById("modalPlaybackError");
+        if (errBanner) { errBanner.style.display = "none"; errBanner.textContent = ""; }
+        video.pause();
+        video.removeAttribute("src");
+        video.style.display = "none";
+        embed.style.display = "block";
+        embed.src = embedUrl;
+        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${season || 1}E${episode || 1}` : ""} (VidSrc)`;
+        document.getElementById("modalTabBtn").href = embedUrl;
+        document.getElementById("modalCopyBtn").onclick = () => {
+          navigator.clipboard?.writeText(embedUrl);
+          showToast("Embed link copied!");
+        };
+        modal.classList.add("open");
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = "⏳ Resolving...";
       streamsBox.style.display = "block";
@@ -754,6 +787,30 @@
       const resultsEl = document.getElementById("results");
       const prevHtml = resultsEl.innerHTML;
       const btn = document.getElementById("globalSearchBtn");
+      if (source === "vidsrc") {
+        const embedUrl = type === "tv"
+          ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season || 1}-${episode || 1}`
+          : `https://vidsrc.xyz/embed/movie/${tmdbId}`;
+        const modal = document.getElementById("playerModal");
+        const video = document.getElementById("videoPlayer");
+        const embed = document.getElementById("embedPlayer");
+        const errBanner = document.getElementById("modalPlaybackError");
+        if (errBanner) { errBanner.style.display = "none"; errBanner.textContent = ""; }
+        video.pause();
+        video.removeAttribute("src");
+        video.style.display = "none";
+        embed.style.display = "block";
+        embed.src = embedUrl;
+        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${season || 1}E${episode || 1}` : ""} (VidSrc)`;
+        document.getElementById("modalTabBtn").href = embedUrl;
+        document.getElementById("modalCopyBtn").onclick = () => {
+          navigator.clipboard?.writeText(embedUrl);
+          showToast("Embed link copied!");
+        };
+        modal.classList.add("open");
+        return;
+      }
+
       btn.disabled = true;
       btn.textContent = "⏳ Searching MovieBox...";
       try {
@@ -860,6 +917,30 @@
       const isSeries = btn.dataset.series === "1";
       const se = isSeries ? (cardBody.querySelector(".mb-se").value || 1) : 0;
       const ep = isSeries ? (cardBody.querySelector(".mb-ep").value || 1) : 0;
+
+      if (source === "vidsrc") {
+        const embedUrl = type === "tv"
+          ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season || 1}-${episode || 1}`
+          : `https://vidsrc.xyz/embed/movie/${tmdbId}`;
+        const modal = document.getElementById("playerModal");
+        const video = document.getElementById("videoPlayer");
+        const embed = document.getElementById("embedPlayer");
+        const errBanner = document.getElementById("modalPlaybackError");
+        if (errBanner) { errBanner.style.display = "none"; errBanner.textContent = ""; }
+        video.pause();
+        video.removeAttribute("src");
+        video.style.display = "none";
+        embed.style.display = "block";
+        embed.src = embedUrl;
+        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${season || 1}E${episode || 1}` : ""} (VidSrc)`;
+        document.getElementById("modalTabBtn").href = embedUrl;
+        document.getElementById("modalCopyBtn").onclick = () => {
+          navigator.clipboard?.writeText(embedUrl);
+          showToast("Embed link copied!");
+        };
+        modal.classList.add("open");
+        return;
+      }
 
       btn.disabled = true;
       btn.textContent = "⏳ Fetching...";
