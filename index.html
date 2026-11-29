@@ -428,7 +428,12 @@
       if (otherServerSelect.value === "none") render();
     });
 
-    const PROVIDERS_API_BASE = window.location.port === "7860" ? "" : "http://localhost:7860";
+    const PROVIDERS_API_BASE =
+      (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") && window.location.port !== "7860"
+        ? "http://localhost:7860"
+        : window.location.hostname.endsWith("onrender.com") || window.location.port === "7860"
+          ? ""
+          : "https://alfaftp.onrender.com";
 
     async function parseJsonResponse(res) {
       const ct = res.headers.get("content-type") || "";
