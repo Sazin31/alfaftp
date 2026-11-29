@@ -91,6 +91,8 @@
         <option value="vegamovies">VegaMovies</option>
         <option value="castle">Castle</option>
         <option value="vidsrc">VidSrc (Embed)</option>
+        <option value="vidfast">VidFast (Embed)</option>
+        <option value="vidnest">VidNest (Embed)</option>
       </select>
       <button class="btn-pill" data-type="movie">Movies</button>
       <button class="btn-pill" data-type="series">Series</button>
@@ -460,6 +462,8 @@
       vegamovies: "VegaMovies",
       castle: "Castle",
       vidsrc: "VidSrc",
+      vidfast: "VidFast",
+      vidnest: "VidNest",
     };
 
     let activeHls = null;
@@ -640,10 +644,14 @@
       const season = seInput ? seInput.value : "";
       const episode = epInput ? epInput.value : "";
 
-      if (source === "vidsrc") {
-        const embedUrl = type === "tv"
-          ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season || 1}-${episode || 1}`
-          : `https://vidsrc.xyz/embed/movie/${tmdbId}`;
+      if (source === "vidsrc" || source === "vidfast" || source === "vidnest") {
+        const sNum = season || 1;
+        const eNum = episode || 1;
+        const embedUrl = source === "vidsrc"
+          ? (type === "tv" ? `https://vsembed.su/embed/tv/${tmdbId}/${sNum}/${eNum}` : `https://vsembed.su/embed/movie/${tmdbId}`)
+          : source === "vidfast"
+            ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
+            : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
         const modal = document.getElementById("playerModal");
         const video = document.getElementById("videoPlayer");
         const embed = document.getElementById("embedPlayer");
@@ -654,7 +662,7 @@
         video.style.display = "none";
         embed.style.display = "block";
         embed.src = embedUrl;
-        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${season || 1}E${episode || 1}` : ""} (VidSrc)`;
+        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${sNum}E${eNum}` : ""} (${PROVIDER_LABELS[source] || source})`;
         document.getElementById("modalTabBtn").href = embedUrl;
         document.getElementById("modalCopyBtn").onclick = () => {
           navigator.clipboard?.writeText(embedUrl);
@@ -787,10 +795,14 @@
       const resultsEl = document.getElementById("results");
       const prevHtml = resultsEl.innerHTML;
       const btn = document.getElementById("globalSearchBtn");
-      if (source === "vidsrc") {
-        const embedUrl = type === "tv"
-          ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season || 1}-${episode || 1}`
-          : `https://vidsrc.xyz/embed/movie/${tmdbId}`;
+      if (source === "vidsrc" || source === "vidfast" || source === "vidnest") {
+        const sNum = season || 1;
+        const eNum = episode || 1;
+        const embedUrl = source === "vidsrc"
+          ? (type === "tv" ? `https://vsembed.su/embed/tv/${tmdbId}/${sNum}/${eNum}` : `https://vsembed.su/embed/movie/${tmdbId}`)
+          : source === "vidfast"
+            ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
+            : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
         const modal = document.getElementById("playerModal");
         const video = document.getElementById("videoPlayer");
         const embed = document.getElementById("embedPlayer");
@@ -801,7 +813,7 @@
         video.style.display = "none";
         embed.style.display = "block";
         embed.src = embedUrl;
-        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${season || 1}E${episode || 1}` : ""} (VidSrc)`;
+        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${sNum}E${eNum}` : ""} (${PROVIDER_LABELS[source] || source})`;
         document.getElementById("modalTabBtn").href = embedUrl;
         document.getElementById("modalCopyBtn").onclick = () => {
           navigator.clipboard?.writeText(embedUrl);
@@ -918,10 +930,14 @@
       const se = isSeries ? (cardBody.querySelector(".mb-se").value || 1) : 0;
       const ep = isSeries ? (cardBody.querySelector(".mb-ep").value || 1) : 0;
 
-      if (source === "vidsrc") {
-        const embedUrl = type === "tv"
-          ? `https://vidsrc.xyz/embed/tv/${tmdbId}/${season || 1}-${episode || 1}`
-          : `https://vidsrc.xyz/embed/movie/${tmdbId}`;
+      if (source === "vidsrc" || source === "vidfast" || source === "vidnest") {
+        const sNum = season || 1;
+        const eNum = episode || 1;
+        const embedUrl = source === "vidsrc"
+          ? (type === "tv" ? `https://vsembed.su/embed/tv/${tmdbId}/${sNum}/${eNum}` : `https://vsembed.su/embed/movie/${tmdbId}`)
+          : source === "vidfast"
+            ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
+            : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
         const modal = document.getElementById("playerModal");
         const video = document.getElementById("videoPlayer");
         const embed = document.getElementById("embedPlayer");
@@ -932,7 +948,7 @@
         video.style.display = "none";
         embed.style.display = "block";
         embed.src = embedUrl;
-        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${season || 1}E${episode || 1}` : ""} (VidSrc)`;
+        document.getElementById("modalTitle").textContent = `${title}${type === "tv" ? ` S${sNum}E${eNum}` : ""} (${PROVIDER_LABELS[source] || source})`;
         document.getElementById("modalTabBtn").href = embedUrl;
         document.getElementById("modalCopyBtn").onclick = () => {
           navigator.clipboard?.writeText(embedUrl);
