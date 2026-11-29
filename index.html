@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
   <title>BDIX Media Finder</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { background: #0b1120; color: #e2e8f0; margin: 0; padding: 24px 16px; display: flex; flex-direction: column; align-items: center; }
@@ -79,10 +80,17 @@
   <div class="toolbar">
     <div class="filters">
       <label class="file-btn">📂 Load .txt <input type="file" id="fileInput" accept=".txt" multiple hidden /></label>
-      <button class="srv-pill active" data-srv="all">All Servers</button>
-      <button class="srv-pill" data-srv="plusnet">PlusNet</button>
-      <button class="srv-pill" data-srv="ctgfun">CTGFun</button>
-      <button class="btn-pill active" data-type="all">All</button>
+      <select id="bdixFilter">
+        <option value="all">All BDIX</option>
+        <option value="plusnet">PlusNet</option>
+        <option value="ctgfun">CTGFun</option>
+      </select>
+      <select id="otherServerSelect">
+        <option value="none">Other Server</option>
+        <option value="vidrock">VidRock</option>
+        <option value="vegamovies">VegaMovies</option>
+        <option value="castle">Castle</option>
+      </select>
       <button class="btn-pill" data-type="movie">Movies</button>
       <button class="btn-pill" data-type="series">Series</button>
       <select id="qualFilter">
@@ -105,6 +113,7 @@
         <button class="close-btn" onclick="closePlayer()">✕ Close</button>
       </div>
       <video id="videoPlayer" controls playsinline referrerpolicy="no-referrer"></video>
+      <div id="modalPlaybackError" style="display:none;margin-top:8px;padding:8px 12px;border-radius:6px;background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.4);color:#fca5a5;font-size:0.85rem;"></div>
       <div class="modal-hint">
         <span>If embedded playback is blocked, open directly in a new tab or copy into VLC / MPC-HC.</span>
         <div class="actions">
@@ -205,7 +214,16 @@
     function closePlayer() {
       const modal = document.getElementById("playerModal");
       const video = document.getElementById("videoPlayer");
+      if (typeof activeHls !== "undefined" && activeHls) {
+        activeHls.destroy();
+        activeHls = null;
+      }
+      if (typeof activePlayTimer !== "undefined" && activePlayTimer) {
+        clearTimeout(activePlayTimer);
+        activePlayTimer = null;
+      }
       video.onerror = null;
+      video.onloadedmetadata = null;
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -342,26 +360,384 @@
       }
     });
 
-    document.querySelectorAll(".srv-pill").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll(".srv-pill").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeServer = btn.dataset.srv;
-        render();
-      });
+    document.getElementById("bdixFilter").addEventListener("change", (e) => {
+      activeServer = e.target.value;
+      render();
     });
 
     document.querySelectorAll(".btn-pill").forEach((btn) => {
       btn.addEventListener("click", () => {
+        const wasActive = btn.classList.contains("active");
         document.querySelectorAll(".btn-pill").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeType = btn.dataset.type;
+        if (wasActive) {
+          activeType = "all";
+        } else {
+          btn.classList.add("active");
+          activeType = btn.dataset.type;
+        }
         render();
       });
     });
 
-    document.getElementById("q").addEventListener("input", render);
-    document.getElementById("qualFilter").addEventListener("change", render);
+    const otherServerSelect = document.getElementById("otherServerSelect");
+    let extDebounceTimer = null;
+
+    otherServerSelect.addEventListener("change", () => {
+      const src = otherServerSelect.value;
+      clearTimeout(extDebounceTimer);
+      if (src === "none") {
+        render();
+        return;
+      }
+      const resultsEl = document.getElementById("results");
+      resultsEl.innerHTML = "";
+      const qVal = document.getElementById("q").value.trim();
+      if (qVal) {
+        searchOtherServer(src);
+      } else {
+        document.getElementById("stats").textContent = `${PROVIDER_LABELS[src] || src} selected`;
+        resultsEl.innerHTML = `<div class="empty">Type a movie or series name to search ${PROVIDER_LABELS[src] || src}.</div>`;
+      }
+    });
+
+    document.getElementById("q").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && otherServerSelect.value !== "none") {
+        clearTimeout(extDebounceTimer);
+        searchOtherServer(otherServerSelect.value);
+      }
+    });
+
+    document.getElementById("q").addEventListener("input", () => {
+      const src = otherServerSelect.value;
+      if (src === "none") {
+        render();
+        return;
+      }
+      clearTimeout(extDebounceTimer);
+      const qVal = document.getElementById("q").value.trim();
+      if (!qVal) {
+        document.getElementById("results").innerHTML = "";
+        document.getElementById("stats").textContent = `${PROVIDER_LABELS[src] || src} selected`;
+        return;
+      }
+      extDebounceTimer = setTimeout(() => {
+        searchOtherServer(src);
+      }, 450);
+    });
+    document.getElementById("qualFilter").addEventListener("change", () => {
+      if (otherServerSelect.value === "none") render();
+    });
+
+    const PROVIDERS_API_BASE = window.location.port === "7860" ? "" : "http://localhost:7860";
+
+    async function parseJsonResponse(res) {
+      const ct = res.headers.get("content-type") || "";
+      if (!ct.includes("application/json")) {
+        const text = await res.text();
+        throw new Error(`Expected JSON from backend (${res.status}), got ${ct || "unknown"}: ${text.slice(0, 80)}`);
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `Backend error (${res.status})`);
+      }
+      return data;
+    }
+
+    const PROVIDER_LABELS = {
+      vidrock: "VidRock",
+      vegamovies: "VegaMovies",
+      castle: "Castle",
+    };
+
+    let activeHls = null;
+    let activePlayTimer = null;
+    function playExternalStream(title, streamList, startIdx = 0) {
+      const streams = Array.isArray(streamList) ? streamList : [streamList];
+      const idx = Math.max(0, Math.min(startIdx, streams.length - 1));
+      const s = streams[idx];
+      if (!s || !s.url) return;
+
+      const modal = document.getElementById("playerModal");
+      const video = document.getElementById("videoPlayer");
+      const modalTitle = document.getElementById("modalTitle");
+      const tabBtn = document.getElementById("modalTabBtn");
+      const copyBtn = document.getElementById("modalCopyBtn");
+      const errBanner = document.getElementById("modalPlaybackError");
+
+      if (activeHls) {
+        activeHls.destroy();
+        activeHls = null;
+      }
+      if (activePlayTimer) {
+        clearTimeout(activePlayTimer);
+        activePlayTimer = null;
+      }
+
+      const rawUrl = s.url;
+      const headers = s.headers || {};
+      const hasHeaders = headers && (headers.Referer || headers.referer || headers.Origin || headers.origin || headers.Cookie || headers.cookie);
+      const playUrl = hasHeaders
+        ? `${PROVIDERS_API_BASE}/proxy-stream?url=${encodeURIComponent(rawUrl)}&referer=${encodeURIComponent(headers.Referer || headers.referer || headers.Origin || headers.origin || "")}`
+        : rawUrl;
+
+      if (errBanner && idx === 0) {
+        errBanner.style.display = "none";
+        errBanner.textContent = "";
+      }
+
+      const tryNextOrFail = () => {
+        if (activePlayTimer) {
+          clearTimeout(activePlayTimer);
+          activePlayTimer = null;
+        }
+        if (idx + 1 < streams.length && modal.classList.contains("open")) {
+          if (errBanner) {
+            errBanner.textContent = `Mirror #${idx + 1} failed, trying Mirror #${idx + 2}...`;
+            errBanner.style.display = "block";
+          }
+          playExternalStream(title, streams, idx + 1);
+        } else if (errBanner) {
+          errBanner.textContent = "Browser playback failed for all mirrors—use Open ↗ or Copy to open in MPC-HC or VLC.";
+          errBanner.style.display = "block";
+        }
+      };
+
+      video.onerror = tryNextOrFail;
+      video.onloadedmetadata = () => {
+        if (activePlayTimer) {
+          clearTimeout(activePlayTimer);
+          activePlayTimer = null;
+        }
+        if (errBanner) {
+          errBanner.style.display = "none";
+          errBanner.textContent = "";
+        }
+      };
+      activePlayTimer = setTimeout(() => {
+        if (video.readyState < 1) tryNextOrFail();
+      }, 6000);
+
+      modalTitle.textContent = `${title} (${s.quality || "HD"} • Mirror #${idx + 1})`;
+      tabBtn.href = playUrl;
+      copyBtn.onclick = () => {
+        navigator.clipboard?.writeText(rawUrl);
+        showToast("Stream link copied!");
+      };
+
+      if (rawUrl.includes(".m3u8") && typeof Hls !== "undefined" && Hls.isSupported()) {
+        activeHls = new Hls();
+        activeHls.on(Hls.Events.ERROR, (_evt, data) => {
+          if (data && data.fatal) tryNextOrFail();
+        });
+        activeHls.loadSource(playUrl);
+        activeHls.attachMedia(video);
+        activeHls.on(Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => {}));
+      } else {
+        video.src = playUrl;
+        video.play().catch(() => {});
+      }
+      modal.classList.add("open");
+    }
+
+    async function searchOtherServer(source) {
+      const query = document.getElementById("q").value.trim();
+      if (!query) {
+        showToast("Type a movie or series name first!");
+        return;
+      }
+      const statsEl = document.getElementById("stats");
+      const resultsEl = document.getElementById("results");
+      const label = PROVIDER_LABELS[source] || source;
+      statsEl.textContent = `Searching ${label}...`;
+      resultsEl.innerHTML = `<div class="empty">Searching ${label} for "${query}"...</div>`;
+
+      try {
+        const typeParam = activeType === "movie" ? "movie" : activeType === "series" ? "series" : "all";
+        const res = await fetch(`${PROVIDERS_API_BASE}/api/providers/search?q=${encodeURIComponent(query)}&type=${typeParam}`);
+        const data = await parseJsonResponse(res);
+        const items = data.results || [];
+        statsEl.textContent = `${items.length} ${label} results`;
+        renderOtherServerCards(items, source);
+      } catch (err) {
+        statsEl.textContent = `${label} search failed`;
+        resultsEl.innerHTML = `<div class="empty">Error searching ${label}: ${err.message}</div>`;
+      }
+    }
+
+    function renderOtherServerCards(items, source) {
+      const resultsEl = document.getElementById("results");
+      const label = PROVIDER_LABELS[source] || source;
+      if (!items.length) {
+        resultsEl.innerHTML = `<div class="empty">No ${label} results found.</div>`;
+        return;
+      }
+      resultsEl.innerHTML = items
+        .map((item) => {
+          const isTv = item.mediaType === "tv";
+          const posterHtml = item.poster
+            ? `<img class="poster" src="${item.poster}" alt="" />`
+            : `<div class="poster">🎬</div>`;
+          const seEpHtml = isTv
+            ? `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                 <label style="font-size:0.8rem;color:#94a3b8;">Season <input type="number" min="1" value="1" class="ext-se" style="width:52px;padding:4px 6px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;margin-left:4px;" /></label>
+                 <label style="font-size:0.8rem;color:#94a3b8;">Episode <input type="number" min="1" value="1" class="ext-ep" style="width:52px;padding:4px 6px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;margin-left:4px;" /></label>
+               </div>`
+            : "";
+          return `
+            <div class="card">
+              ${posterHtml}
+              <div class="card-body">
+                <div class="card-head">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+                    <span class="title">${item.title}</span>
+                    <span class="badge ${isTv ? "b-series" : "b-movie"}">${isTv ? "Series" : "Movie"}</span>
+                    <span class="badge b-ext">${label}</span>
+                  </div>
+                  <div class="actions">
+                    <button class="act-play ext-resolve-btn" data-tmdb="${item.tmdbId}" data-type="${item.mediaType}" data-source="${source}" data-title="${item.title.replace(/"/g, "&quot;")}">⚡ Get Streams</button>
+                  </div>
+                </div>
+                <div class="meta-line">
+                  ${item.rating ? `<span class="rating">★ ${item.rating}</span>` : ""}
+                  ${item.year ? `<span>${item.year}</span>` : ""}
+                </div>
+                ${item.overview ? `<div class="overview">${item.overview}</div>` : ""}
+                ${seEpHtml}
+                <div class="ext-streams" style="display:none;margin-top:6px;"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+
+      resultsEl.querySelectorAll(".ext-resolve-btn").forEach((btn) => {
+        btn.addEventListener("click", () => resolveOtherServerStreams(btn));
+      });
+    }
+
+    async function resolveOtherServerStreams(btn) {
+      const card = btn.closest(".card");
+      const streamsBox = card.querySelector(".ext-streams");
+      const tmdbId = btn.dataset.tmdb;
+      const type = btn.dataset.type;
+      const source = btn.dataset.source;
+      const title = btn.dataset.title;
+      const seInput = card.querySelector(".ext-se");
+      const epInput = card.querySelector(".ext-ep");
+      const season = seInput ? seInput.value : "";
+      const episode = epInput ? epInput.value : "";
+
+      btn.disabled = true;
+      btn.textContent = "⏳ Resolving...";
+      streamsBox.style.display = "block";
+      streamsBox.innerHTML = `<span style="font-size:0.82rem;color:#94a3b8;">Fetching streams from ${PROVIDER_LABELS[source] || source}...</span>`;
+
+      try {
+        const params = new URLSearchParams({ tmdbId, type, source });
+        if (season) params.set("season", season);
+        if (episode) params.set("episode", episode);
+        const res = await fetch(`${PROVIDERS_API_BASE}/api/providers/streams?${params.toString()}`);
+        const data = await parseJsonResponse(res);
+        const streams = data.streams || [];
+
+        if (!streams.length) {
+          streamsBox.innerHTML = `<span style="font-size:0.82rem;color:#f87171;">${data.error || "No streams found."}</span>`;
+        } else {
+          const excludeRe = /\b(hevc|x265|60fps|144fps|high-fps)\b/i;
+          const seen = new Set();
+          const cleanStreams = streams.filter((s) => {
+            const metaText = `${s.quality || ""} ${s.server || ""} ${s.filename || ""} ${s.url || ""}`;
+            if (excludeRe.test(metaText)) return false;
+            if (!s.url || seen.has(s.url)) return false;
+            seen.add(s.url);
+            return true;
+          });
+
+          const getPathname = (u) => {
+            try { return new URL(u).pathname; } catch { return u || ""; }
+          };
+          const directStreams = cleanStreams.filter((s) => {
+            const p = getPathname(s.url);
+            return !/\.m3u8(\?|$)/i.test(p) && (/\.(mkv|mp4)(\?|$)/i.test(p) || /\.(mkv|mp4)(\?|$)/i.test(s.url));
+          });
+          const fallbackStreams = cleanStreams.filter((s) => {
+            const p = getPathname(s.url);
+            return /\.m3u8(\?|$)/i.test(p) || /\.m3u8(\?|$)/i.test(s.url);
+          });
+          const isFallback = directStreams.length === 0;
+          const filteredStreams = isFallback ? fallbackStreams : directStreams;
+
+          if (!filteredStreams.length) {
+            streamsBox.innerHTML = `<span style="font-size:0.82rem;color:#94a3b8;">No playable streams available for this item.</span>`;
+          } else {
+            const buildRow = (s, idx) => {
+              let host = "";
+              let pathname = s.url || "";
+              try {
+                const u = new URL(s.url);
+                host = u.hostname.replace(/^www\./, "");
+                pathname = u.pathname;
+              } catch {}
+              const rawLabel = `${s.server || ""} ${s.filename || ""}`.trim();
+              const fnMatch = rawLabel.match(/([^\s\/\\\[\]]+\.(?:mkv|mp4))/i);
+              const shortName = fnMatch ? fnMatch[1] : (s.filename || title || s.server || "Stream");
+              const extMatch = pathname.match(/\.(mkv|mp4|m3u8)$/i) || (s.url || "").match(/\.(mkv|mp4|m3u8)(\?|$)/i);
+              const fmt = isFallback ? "HLS" : (extMatch ? extMatch[1].toUpperCase() : "VIDEO");
+              const safeUrlTitle = (s.url || "").replace(/"/g, "&quot;");
+              return `
+                <div class="item-row" style="padding:6px 10px;margin-top:5px;">
+                  <div title="${safeUrlTitle}" style="display:flex;align-items:center;gap:6px;flex:1;min-width:180px;overflow:hidden;">
+                    <span class="badge b-qual" style="flex-shrink:0;">${s.quality || "HD"}</span>
+                    <span class="badge b-ext" style="flex-shrink:0;">${fmt}</span>
+                    <span style="color:#94a3b8;font-size:0.75rem;flex-shrink:0;">#${idx + 1}${host ? ` • ${host}` : ""}</span>
+                    <span class="item-name" style="font-size:0.84rem;">🎬 ${shortName}</span>
+                  </div>
+                  <div class="actions">
+                    <button class="act-play ext-play-btn" data-idx="${idx}">▶ Watch</button>
+                    <a class="act-open" href="${s.url}" target="_blank" rel="noreferrer">Open ↗</a>
+                    <button class="act-copy ext-copy-btn" data-idx="${idx}">Copy</button>
+                  </div>
+                </div>
+              `;
+            };
+            const topRows = filteredStreams.slice(0, 4).map((s, i) => buildRow(s, i)).join("");
+            const extraRows = filteredStreams.slice(4).map((s, i) => buildRow(s, i + 4)).join("");
+            const toggleBtn = filteredStreams.length > 4
+              ? `<button class="dropdown-btn ext-toggle-btn">▼ Show all ${filteredStreams.length} streams (+${filteredStreams.length - 4} more)</button>`
+              : "";
+            streamsBox.innerHTML = `${topRows}${extraRows ? `<div class="extra-rows">${extraRows}</div>${toggleBtn}` : ""}`;
+            const extraDiv = streamsBox.querySelector(".extra-rows");
+            const tBtn = streamsBox.querySelector(".ext-toggle-btn");
+            if (tBtn && extraDiv) {
+              tBtn.addEventListener("click", () => {
+                const open = extraDiv.classList.toggle("open");
+                tBtn.textContent = open
+                  ? `▲ Show less (top 4)`
+                  : `▼ Show all ${filteredStreams.length} streams (+${filteredStreams.length - 4} more)`;
+              });
+            }
+            streamsBox.querySelectorAll(".ext-play-btn").forEach((playBtn) => {
+              const idx = Number(playBtn.dataset.idx);
+              playBtn.addEventListener("click", () => {
+                playExternalStream(title, filteredStreams, idx);
+              });
+            });
+            streamsBox.querySelectorAll(".ext-copy-btn").forEach((copyBtn) => {
+              const s = filteredStreams[Number(copyBtn.dataset.idx)];
+              copyBtn.addEventListener("click", async () => {
+                await copyText(s.url);
+                showToast("📋 Stream link copied!");
+              });
+            });
+          }
+        }
+      } catch (err) {
+        streamsBox.innerHTML = `<span style="font-size:0.82rem;color:#f87171;">Error: ${err.message}</span>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ Get Streams";
+      }
+    }
 
     // MovieBox Scraper Search & Stream Resolver
     document.getElementById("globalSearchBtn").addEventListener("click", async () => {
@@ -370,13 +746,37 @@
         showToast("Type a movie or series name first!");
         return;
       }
+      otherServerSelect.value = "none";
+      const resultsEl = document.getElementById("results");
+      const prevHtml = resultsEl.innerHTML;
       const btn = document.getElementById("globalSearchBtn");
       btn.disabled = true;
       btn.textContent = "⏳ Searching MovieBox...";
       try {
         const res = await fetch(`${MOVIEBOX_API_BASE}/search?q=${encodeURIComponent(query)}&page=1`);
-        const json = await res.json();
-        const rawItems = (json.data && json.data.items) || json.items || [];
+        const rawText = await res.text();
+        let json = null;
+        try {
+          json = rawText ? JSON.parse(rawText) : {};
+        } catch (parseErr) {
+          console.warn("[MovieBox] Non-JSON response:", res.status, rawText);
+          showToast(`MovieBox API error (${res.status}): invalid JSON response`);
+          return;
+        }
+
+        if (!res.ok) {
+          console.warn("[MovieBox] HTTP error:", res.status, rawText);
+          showToast(`MovieBox API error (${res.status}): ${(json && (json.error || json.message)) || "Request failed"}`);
+          return;
+        }
+
+        const rawItems = Array.isArray(json)
+          ? json
+          : (json.data && (json.data.items || json.data.results || (Array.isArray(json.data) ? json.data : null))) ||
+            json.items ||
+            json.results ||
+            [];
+
         const items = rawItems.map((it) => ({
           subjectId: String(it.subjectId || it.id || ""),
           title: it.title || it.name || "Untitled",
@@ -389,13 +789,21 @@
           poster: it.poster || it.cover || "",
           detailPath: it.detailPath || ""
         }));
+
         if (!items.length) {
-          showToast("No MovieBox results found.");
+          console.warn("[MovieBox] 200 OK with 0 parsed items:", { status: res.status, rawText, json });
+          if (prevHtml) {
+            resultsEl.innerHTML = prevHtml;
+          }
+          const apiMsg = json && (json.error || json.message);
+          showToast(apiMsg ? `MovieBox API: ${apiMsg}` : "MovieBox returned no items for that query.");
         } else {
+          resultsEl.innerHTML = "";
           renderMovieBoxCards(items);
         }
       } catch (err) {
-        showToast(`MovieBox search failed. Ensure backend is running at ${MOVIEBOX_API_BASE}`);
+        console.warn("[MovieBox] Request failed:", err);
+        showToast(`MovieBox API error: ${err.message || "Request failed"}`);
       } finally {
         btn.disabled = false;
         btn.textContent = "🌐 Search MovieBox";
