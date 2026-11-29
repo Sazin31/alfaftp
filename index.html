@@ -71,7 +71,7 @@
 <body>
 
   <h1>🎬 BDIX <span>Media Finder</span></h1>
-  <div class="sub">Search PlusNet &amp; CTGFun BDIX servers + MovieBox global streams</div>
+  <div class="sub">Search PlusNet &amp; CTGFun BDIX servers + external streams</div>
 
   <div class="search-wrap">
     <input type="text" id="q" placeholder="Loading BDIX indexes..." disabled />
@@ -99,7 +99,6 @@
         <option value="1080p">1080p</option>
         <option value="720p">720p</option>
       </select>
-      <button class="btn-global" id="globalSearchBtn">🌐 Search MovieBox</button>
     </div>
     <div id="stats">Loading indexes...</div>
   </div>
@@ -745,7 +744,7 @@
     }
 
     // MovieBox Scraper Search & Stream Resolver
-    document.getElementById("globalSearchBtn").addEventListener("click", async () => {
+    document.getElementById("globalSearchBtn")?.addEventListener("click", async () => {
       const query = document.getElementById("q").value.trim();
       if (!query) {
         showToast("Type a movie or series name first!");
