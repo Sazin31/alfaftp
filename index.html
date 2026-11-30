@@ -594,7 +594,7 @@
           const posterHtml = item.poster
             ? `<img class="poster" src="${item.poster}" alt="" />`
             : `<div class="poster">🎬</div>`;
-          const langHtml = source === "vidnest" && isTv
+          const langHtml = source === "vidnest"
             ? `<label style="font-size:0.8rem;color:#94a3b8;">Audio <select class="ext-lang" style="padding:4px 6px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;margin-left:4px;"><option value="auto">Auto</option><option value="dub">DUB</option><option value="sub">SUB</option></select></label>`
             : "";
           const seEpHtml = isTv
@@ -603,7 +603,7 @@
                  <label style="font-size:0.8rem;color:#94a3b8;">Episode <input type="number" min="1" value="1" class="ext-ep" style="width:52px;padding:4px 6px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;margin-left:4px;" /></label>
                  ${langHtml}
                </div>`
-            : "";
+            : (langHtml ? `<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">${langHtml}</div>` : "");
           return `
             <div class="card">
               ${posterHtml}
@@ -659,7 +659,7 @@
             ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
             : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
 
-        if (source === "vidnest" && type === "tv" && (lang === "sub" || lang === "dub")) {
+        if (source === "vidnest" && (lang === "sub" || lang === "dub")) {
           try {
             const aniRes = await fetch("https://graphql.anilist.co", {
               method: "POST",
@@ -672,7 +672,7 @@
             const aniJson = await aniRes.json();
             const anilistId = aniJson?.data?.Media?.id;
             if (anilistId) {
-              embedUrl = `https://vidnest.fun/anime/${anilistId}/${eNum}/${lang}`;
+              embedUrl = `https://vidnest.fun/anime/${anilistId}/${type === "tv" ? eNum : 1}/${lang}`;
             }
           } catch {}
         }
@@ -830,7 +830,7 @@
             ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
             : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
 
-        if (source === "vidnest" && type === "tv" && (lang === "sub" || lang === "dub")) {
+        if (source === "vidnest" && (lang === "sub" || lang === "dub")) {
           try {
             const aniRes = await fetch("https://graphql.anilist.co", {
               method: "POST",
@@ -843,7 +843,7 @@
             const aniJson = await aniRes.json();
             const anilistId = aniJson?.data?.Media?.id;
             if (anilistId) {
-              embedUrl = `https://vidnest.fun/anime/${anilistId}/${eNum}/${lang}`;
+              embedUrl = `https://vidnest.fun/anime/${anilistId}/${type === "tv" ? eNum : 1}/${lang}`;
             }
           } catch {}
         }
@@ -985,7 +985,7 @@
             ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
             : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
 
-        if (source === "vidnest" && type === "tv" && (lang === "sub" || lang === "dub")) {
+        if (source === "vidnest" && (lang === "sub" || lang === "dub")) {
           try {
             const aniRes = await fetch("https://graphql.anilist.co", {
               method: "POST",
@@ -998,7 +998,7 @@
             const aniJson = await aniRes.json();
             const anilistId = aniJson?.data?.Media?.id;
             if (anilistId) {
-              embedUrl = `https://vidnest.fun/anime/${anilistId}/${eNum}/${lang}`;
+              embedUrl = `https://vidnest.fun/anime/${anilistId}/${type === "tv" ? eNum : 1}/${lang}`;
             }
           } catch {}
         }
