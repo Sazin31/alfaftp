@@ -93,6 +93,7 @@
         <option value="vidsrc">VidSrc (Embed)</option>
         <option value="vidfast">VidFast (Embed)</option>
         <option value="vidnest">VidNest (Embed)</option>
+        <option value="aether">Aether (Embed)</option>
       </select>
       <button class="btn-pill" data-type="movie">Movies</button>
       <button class="btn-pill" data-type="series">Series</button>
@@ -464,6 +465,7 @@
       vidsrc: "VidSrc",
       vidfast: "VidFast",
       vidnest: "VidNest",
+      aether: "Aether",
     };
 
     let activeHls = null;
@@ -648,7 +650,7 @@
       const season = seInput ? seInput.value : "";
       const episode = epInput ? epInput.value : "";
 
-      if (source === "vidsrc" || source === "vidfast" || source === "vidnest") {
+      if (source === "vidsrc" || source === "vidfast" || source === "vidnest" || source === "aether") {
         const sNum = season || 1;
         const eNum = episode || 1;
         const langSelect = card.querySelector(".ext-lang");
@@ -657,7 +659,9 @@
           ? (type === "tv" ? `https://vsembed.su/embed/tv/${tmdbId}/${sNum}/${eNum}` : `https://vsembed.su/embed/movie/${tmdbId}`)
           : source === "vidfast"
             ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
-            : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
+            : source === "aether"
+              ? (type === "tv" ? `https://aether.ist/media/tmdb-tv-${tmdbId}/${sNum}/${eNum}` : `https://aether.ist/media/tmdb-movie-${tmdbId}`)
+              : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
 
         if (source === "vidnest" && (lang === "sub" || lang === "dub")) {
           try {
@@ -819,7 +823,7 @@
       const resultsEl = document.getElementById("results");
       const prevHtml = resultsEl.innerHTML;
       const btn = document.getElementById("globalSearchBtn");
-      if (source === "vidsrc" || source === "vidfast" || source === "vidnest") {
+      if (source === "vidsrc" || source === "vidfast" || source === "vidnest" || source === "aether") {
         const sNum = season || 1;
         const eNum = episode || 1;
         const langSelect = card.querySelector(".ext-lang");
@@ -828,7 +832,9 @@
           ? (type === "tv" ? `https://vsembed.su/embed/tv/${tmdbId}/${sNum}/${eNum}` : `https://vsembed.su/embed/movie/${tmdbId}`)
           : source === "vidfast"
             ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
-            : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
+            : source === "aether"
+              ? (type === "tv" ? `https://aether.ist/media/tmdb-tv-${tmdbId}/${sNum}/${eNum}` : `https://aether.ist/media/tmdb-movie-${tmdbId}`)
+              : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
 
         if (source === "vidnest" && (lang === "sub" || lang === "dub")) {
           try {
@@ -974,7 +980,7 @@
       const se = isSeries ? (cardBody.querySelector(".mb-se").value || 1) : 0;
       const ep = isSeries ? (cardBody.querySelector(".mb-ep").value || 1) : 0;
 
-      if (source === "vidsrc" || source === "vidfast" || source === "vidnest") {
+      if (source === "vidsrc" || source === "vidfast" || source === "vidnest" || source === "aether") {
         const sNum = season || 1;
         const eNum = episode || 1;
         const langSelect = card.querySelector(".ext-lang");
@@ -983,7 +989,9 @@
           ? (type === "tv" ? `https://vsembed.su/embed/tv/${tmdbId}/${sNum}/${eNum}` : `https://vsembed.su/embed/movie/${tmdbId}`)
           : source === "vidfast"
             ? (type === "tv" ? `https://vidfast.vc/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidfast.vc/movie/${tmdbId}`)
-            : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
+            : source === "aether"
+              ? (type === "tv" ? `https://aether.ist/media/tmdb-tv-${tmdbId}/${sNum}/${eNum}` : `https://aether.ist/media/tmdb-movie-${tmdbId}`)
+              : (type === "tv" ? `https://vidnest.fun/tv/${tmdbId}/${sNum}/${eNum}` : `https://vidnest.fun/movie/${tmdbId}`);
 
         if (source === "vidnest" && (lang === "sub" || lang === "dub")) {
           try {
