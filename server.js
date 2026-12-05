@@ -98,7 +98,8 @@ app.get("/api/providers/streams", async (req, res) => {
   }
 
   try {
-    const effectiveTimeoutMs = source === "myflixbd" ? 25000 : STREAM_TIMEOUT_MS;
+    const isVercel = Boolean(process.env.VERCEL);
+    const effectiveTimeoutMs = source === "myflixbd" ? 25000 : isVercel ? 8000 : STREAM_TIMEOUT_MS;
     const timeoutPromise = new Promise((_, reject) =>
       setTimeout(() => reject(new Error(`Provider '${source}' timed out after ${effectiveTimeoutMs / 1000}s`)), effectiveTimeoutMs)
     );
@@ -202,6 +203,10 @@ app.get("/proxy-stream", async (req, res) => {
   }
 });
 
-app.listen(PORT, "0.0.0.0", () => {
-  console.log(`BDIX Media Finder backend listening on http://0.0.0.0:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, "0.0.0.0", () => {
+    console.log(`BDIX Media Finder backend listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+module.exports = app;
