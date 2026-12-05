@@ -6,11 +6,13 @@ const { Readable } = require("stream");
 const vidrock = require("./providers/vidrock");
 const vegamovies = require("./providers/vegamovies");
 const castle = require("./providers/castle");
+const myflixbd = require("./providers/myflixbd");
 
 const PROVIDERS = {
   vidrock,
   vegamovies,
   castle,
+  myflixbd,
 };
 
 const TMDB_API_KEY = "11264c2b67421c4bcb7a3a0752f083dd";
@@ -96,8 +98,9 @@ app.get("/api/providers/streams", async (req, res) => {
   }
 
   try {
+    const effectiveTimeoutMs = source === "myflixbd" ? 25000 : STREAM_TIMEOUT_MS;
     const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error(`Provider '${source}' timed out after ${STREAM_TIMEOUT_MS / 1000}s`)), STREAM_TIMEOUT_MS)
+      setTimeout(() => reject(new Error(`Provider '${source}' timed out after ${effectiveTimeoutMs / 1000}s`)), effectiveTimeoutMs)
     );
 
     const rawStreams = await Promise.race([
@@ -115,8 +118,10 @@ app.get("/api/providers/streams", async (req, res) => {
         filename: s.title || s.filename || "",
         url: s.url,
         headers: s.headers || {},
+        ...(s.externalPageUrl ? { externalPageUrl: s.externalPageUrl } : {}),
+        ...(s.isEmbed ? { isEmbed: true } : {}),
       }))
-      .filter((s) => /\b(720p?|1080p?)\b/i.test(`${s.quality} ${s.server} ${s.filename} ${s.url}`));
+      .filter((s) => source === "myflixbd" || /\b(720p?|1080p?)\b/i.test(`${s.quality} ${s.server} ${s.filename} ${s.url}`));
 
     res.json({ streams });
   } catch (err) {
@@ -149,12 +154,44 @@ app.get("/proxy-stream", async (req, res) => {
 
     const upstream = await fetch(targetUrl, { headers, redirect: "follow" });
 
+    const contentType = upstream.headers.get("content-type") || "";
+    const isM3u8 =
+      contentType.toLowerCase().includes("mpegurl") ||
+      targetUrl.split("?")[0].toLowerCase().endsWith(".m3u8");
+
+    res.setHeader("Access-Control-Allow-Origin", "*");
+
+    if (isM3u8) {
+      const playlistText = await upstream.text();
+      const baseUrl = upstream.url || targetUrl;
+      const rewriteUri = (rawUri) => {
+        try {
+          const abs = new URL(rawUri, baseUrl).href;
+          return `/proxy-stream?url=${encodeURIComponent(abs)}&referer=${encodeURIComponent(referer)}`;
+        } catch {
+          return rawUri;
+        }
+      };
+      const rewritten = playlistText
+        .split(/\r?\n/)
+        .map((line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return line;
+          if (trimmed.startsWith("#")) {
+            return line.replace(/URI="([^"]+)"/gi, (_, uri) => `URI="${rewriteUri(uri)}"`);
+          }
+          return rewriteUri(trimmed);
+        })
+        .join("\n");
+      res.setHeader("Content-Type", "application/vnd.apple.mpegurl");
+      return res.status(200).send(rewritten);
+    }
+
     res.status(upstream.status);
     for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
       const val = upstream.headers.get(h);
       if (val) res.setHeader(h, val);
     }
-    res.setHeader("Access-Control-Allow-Origin", "*");
 
     if (!upstream.body) {
       return res.end();
